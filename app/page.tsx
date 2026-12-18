@@ -12,6 +12,7 @@ type Row = {
   time: string | null;
   detectedAt?: string | null;
   exactTime?: string | null;
+  category: string;
   status: string;
   resellerId: string;
   resellerName: string;
@@ -47,6 +48,7 @@ const PANELS = [
 const PANEL_OPTS = [{ label: "Both panels", value: "ALL" }, { label: "CR_IND", value: "CR_IND" }, { label: "CR_GLB", value: "CR_GLB" }];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const PAGE = 50;
+const CATS = ["Registration", "Renewal", "Transfer", "SSL", "Other"];
 const rowKey = (r: Row) => `${r.panel}|${r.id}`;
 
 const money = (n: number, cur: string) =>
@@ -60,6 +62,7 @@ export default function Page() {
   const [hours, setHours] = useState(24);
   const [panel, setPanel] = useState("ALL");
   const [showUnknown, setShowUnknown] = useState(false);
+  const [category, setCategory] = useState("ALL");
   const [live, setLive] = useState(true);
   const [, setTick] = useState(0);
   const nextAt = useRef(0);
@@ -123,6 +126,7 @@ export default function Page() {
   }, []);
 
   useEffect(() => { seen.current = null; setFresh(new Set()); setShown({}); }, [hours, panel, showUnknown]);
+  useEffect(() => { setShown({}); }, [category]);
 
   useEffect(() => {
     const force = forceNext.current;
@@ -158,8 +162,16 @@ export default function Page() {
 
   const rows = useMemo(() => {
     const s = deferredSearch.trim().toLowerCase();
-    return (data?.rows ?? []).filter((r) => !s || `${r.id} ${r.resellerName} ${r.resellerId} ${r.domain} ${r.reverses} ${r.amount} ${r.date}`.toLowerCase().includes(s));
+    return (data?.rows ?? []).filter((r) => !s || `${r.id} ${r.resellerName} ${r.resellerId} ${r.domain} ${r.reverses} ${r.amount} ${r.date} ${r.category}`.toLowerCase().includes(s));
   }, [data, deferredSearch]);
+
+  // What was reversed: counts (for the type buttons) and the rows to show for the chosen type
+  const catCounts = useMemo(() => {
+    const m: Record<string, number> = {};
+    rows.forEach((r) => { m[r.category] = (m[r.category] ?? 0) + 1; });
+    return m;
+  }, [rows]);
+  const view = useMemo(() => (category === "ALL" ? rows : rows.filter((r) => r.category === category)), [rows, category]);
 
   // A real time from the panel when there is one; otherwise when this dashboard first noticed it (marked *)
   const noticed = (r: Row) => {
@@ -171,12 +183,12 @@ export default function Page() {
   };
 
   const exportCsv = () => {
-    const head = ["panel", "date", "time", "transaction_id", "reseller_id", "reseller_name", "reverses_transaction", "domain", "amount", "currency", "status"];
+    const head = ["panel", "type", "date", "time", "transaction_id", "reseller_id", "reseller_name", "reverses_transaction", "domain", "amount", "currency", "status"];
     const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const csv = [head.join(","), ...rows.map((r) => [r.panel, r.date, noticed(r), r.id, r.resellerId, r.resellerName, r.reverses, r.domain, r.amount, r.currency, r.status].map(esc).join(","))].join("\n");
+    const csv = [head.join(","), ...view.map((r) => [r.panel, r.category, r.date, noticed(r), r.id, r.resellerId, r.resellerName, r.reverses, r.domain, r.amount, r.currency, r.status].map(esc).join(","))].join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
-    a.download = `sales-reversals-${today}-${hours === 168 ? "7d" : hours + "h"}.csv`;
+    a.download = `sales-reversals-${today}-${hours === 168 ? "7d" : hours + "h"}${category === "ALL" ? "" : "-" + category.toLowerCase()}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
@@ -229,12 +241,24 @@ export default function Page() {
 
         <div className="tablebar">
           <input placeholder="Search reseller, domain, transaction or amount" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search reversals" />
-          <button className="btn" onClick={exportCsv} disabled={!rows.length}>Download CSV</button>
+          <button className="btn" onClick={exportCsv} disabled={!view.length}>Download CSV</button>
+        </div>
+
+        <div className="catbar" role="group" aria-label="What was reversed">
+          <span className="catlabel">Reversed order</span>
+          <div className="seg wrap">
+            <button aria-pressed={category === "ALL"} onClick={() => setCategory("ALL")}>All ({rows.length})</button>
+            {CATS.filter((c) => c !== "Other" || catCounts.Other).map((c) => (
+              <button key={c} aria-pressed={category === c} onClick={() => setCategory(c)}>{c === "SSL" ? "SSL" : c} ({catCounts[c] ?? 0})</button>
+            ))}
+          </div>
         </div>
 
         {visiblePanels.map((p) => {
           const st = data?.status[p.id];
-          const list = rows.filter((r) => r.panel === p.id);
+          const all = rows.filter((r) => r.panel === p.id);
+          const list = view.filter((r) => r.panel === p.id);
+          const byCat = all.reduce<Record<string, number>>((m, r) => { m[r.category] = (m[r.category] ?? 0) + 1; return m; }, {});
           const total = list.reduce((a, r) => a + r.amount, 0);
           const limit = shown[p.id] ?? PAGE;
           return (
@@ -247,6 +271,13 @@ export default function Page() {
                 </div>
               </div>
 
+              {all.length > 0 && (
+                <div className="catchips" aria-label={`${p.id} by type`}>
+                  {CATS.filter((c) => byCat[c]).map((c) => (
+                    <button key={c} className={`catchip${category === c ? " on" : ""}`} onClick={() => setCategory(category === c ? "ALL" : c)}>{c} <b>{byCat[c]}</b></button>
+                  ))}
+                </div>
+              )}
               {st?.window && hours === 168 && <p className="hint" style={{ margin: "0 0 8px" }}>Panel dates used: {fmtDate(st.window.from)} to {fmtDate(st.window.to)}{st.window.to < today ? ` (plus today, ${fmtDate(today)})` : ""}</p>}
               {hours === 168 && list.length > 0 && (
                 <div className="daychips" aria-label="Reversals per date">
@@ -262,19 +293,20 @@ export default function Page() {
                   {st.tools && <ul className="toollist">{st.tools.map((t) => <li key={t.name}><code>{t.name}</code></li>)}</ul>}
                 </div>
               ) : list.length === 0 ? (
-                <div className="empty">{first ? "Loading…" : `No sales reversals in the last ${periodLabel}.`}</div>
+                <div className="empty">{first ? "Loading…" : (category === "ALL" ? `No sales reversals in the last ${periodLabel}.` : `No ${category} reversals in the last ${periodLabel}.`)}</div>
               ) : (
                 <>
                   <div className="tablewrap">
                     <table>
                       <thead>
-                        <tr><th>Date</th><th>Time</th><th>Reseller</th><th>Reversed transaction</th><th>Credit entry</th><th>Domain</th><th className="amt">Amount</th><th>Status</th></tr>
+                        <tr><th>Date</th><th>Time</th><th>Type</th><th>Reseller</th><th>Reversed transaction</th><th>Credit entry</th><th>Domain</th><th className="amt">Amount</th><th>Status</th></tr>
                       </thead>
                       <tbody>
                         {list.slice(0, limit).map((r) => (
                           <tr key={rowKey(r)} className={fresh.has(rowKey(r)) ? "fresh" : undefined}>
                             <td>{r.date ? fmtDate(r.date) : "Not provided"}{fresh.has(rowKey(r)) && <span className="newtag">New</span>}</td>
                             <td title={r.exactTime ? "Time from the panel" : "* = when this dashboard first noticed it"}>{noticed(r) || <span className="muted">no time</span>}</td>
+                            <td><span className={`cat cat-${r.category}`}>{r.category}</span></td>
                             <td>{r.resellerName || "Not provided"}{r.resellerId ? <small className="muted"> #{r.resellerId}</small> : null}</td>
                             <td>{r.reverses || "Not provided"}</td>
                             <td>{r.id || "Not provided"}</td>

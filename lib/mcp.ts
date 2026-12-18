@@ -5,6 +5,7 @@ import { FileOAuthProvider } from "./oauth";
 import { dateInZone, dayEndInZone, dayStartInZone, isDateOnly, offsetMinutes, parseTime } from "./time";
 import { readSettings, writeSettings } from "./settings";
 import { getJSON, setJSON } from "./store";
+import { categorize } from "./category";
 
 export type PanelId = "CR_IND" | "CR_GLB";
 
@@ -36,6 +37,7 @@ export type Row = {
   detectedAt?: string | null; // when this dashboard first noticed it (live)
   exactTime?: string | null; // a real time of day, when the panel's single-transaction lookup gives one
   type: string;
+  category: string; // Registration, Renewal, Transfer, SSL or Other (from the description)
   status: string;
   resellerId: string;
   resellerName: string;
@@ -285,6 +287,7 @@ function normalize(panel: PanelId, o: Record<string, unknown>): Row {
     time: t.date ? t.date.toISOString() : null,
     timeRaw: t.raw,
     type: String(pick(o, ["type", "transactiontype", "txntype", "category"]) ?? ""),
+    category: categorize(String(pick(o, ["description", "remarks", "narration", "details", "note", "notes"]) ?? "")),
     status: String(pick(o, ["status", "state"]) ?? ""),
     resellerId: String(pick(o, ["resellerid", "customerid", "userid", "accountid"]) ?? ""),
     resellerName: String(pick(o, ["resellername", "reseller", "customername", "name"]) ?? ""),

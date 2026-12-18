@@ -26,6 +26,17 @@ they send: date format, timezone and the filter/type name are the usual causes.
 Open **Advanced** at the bottom. It lists what the panel did send (click the right name to use it), lets you change the
 reversal wording, pick the tool for each panel, and show the raw panel responses. Choices are saved in `.oauth/settings.json`.
 
+## Reversed order types (Registration / Renewal / Transfer / SSL)
+Each reversal is labelled by what was reversed, read from the panel's description, e.g. "(Registration of example.com for 1 years)":
+- **Transfer**: "Transfer of … along with 1 Year Renewal"
+- **Renewal**: "Renewal of …"
+- **Registration**: "Registration of …"
+- **SSL**: any SSL product (Commercial, PositiveSSL, Wildcard …), new or renewed, e.g. "Registration of Commercial SSL for 1 year against …"
+- **Other** appears only if a description matches none of these.
+The **Reversed order** buttons show the counts for the chosen period and filter both panels; each panel also shows its own breakdown
+(click one to filter). The Type column and the CSV include the label. Domain names are ignored when classifying, so a domain such as
+`myssl.com` is not mistaken for an SSL order. The rules are in `lib/category.ts`.
+
 ## Live updates
 The dashboard refreshes itself every 30 seconds (the "Live" light is green), so new reversals appear on their
 own, highlighted as **New** for 20 seconds. It also catches up the moment you return to the tab. Switch it off
@@ -87,7 +98,7 @@ and uses a one-minute "check" URL instead of a background timer. Everything else
    (`.gitignore` already keeps `node_modules`, `.env.local` and `.oauth/` out.)
 2. **Import it in Vercel:** Add New, Project, pick the repository. Framework is detected as Next.js. Do not deploy yet.
 3. **Add storage:** in the project open **Storage**, choose **Upstash Redis** from the marketplace (the free plan is fine to start),
-   create it and **connect it to this project**. Vercel adds the connection variables for you.
+   create it and **connect it to this project** for Production. Vercel adds the connection variables for you (even under a custom prefix such as `STORAGE_`, which the app finds on its own).
 4. **Add environment variables** (Settings, Environment Variables):
    - `DASHBOARD_PASSWORD`: the dashboard login. The default is `CR-Support`, which is easy to guess; the site is on the public internet and shows
      financial data, so use a long, private password.
@@ -108,6 +119,13 @@ Good to know
 - Each refresh uses a few Redis commands. A tab left open all day plus the one-minute check adds up over a month, so watch the Upstash usage page
   and upgrade the database plan if you reach the free limit.
 - To sign a panel out, delete its entry (`crd:CR_IND` or `crd:CR_GLB`) in the Upstash data browser, or use the Sign in button again.
-# Sales_reversal_dashboard
-# Sales_reversal_dashboard
-# Sales_reversal_dashboard
+
+
+## Making changes after it is live
+Vercel redeploys automatically whenever you push to GitHub.
+1. Work in the project folder: `npm install` once, then `npm run dev` and open http://localhost:3100 (uses `.env.local`).
+2. Make a branch: `git checkout -b my-change`, edit, then `git add . && git commit -m "What I changed"` and `git push -u origin my-change`.
+3. Vercel builds a **Preview** address for the branch (see the Deployments tab, or the pull request on GitHub). Try it there; production is untouched.
+4. Happy? Merge the branch into `main` (pull request, then Merge). Vercel deploys it to the live address in about a minute.
+5. Something wrong? Vercel, Deployments, open the last good deployment, **Instant Rollback** (or Promote to Production).
+Environment variable changes need a redeploy (Deployments, three dots, Redeploy).

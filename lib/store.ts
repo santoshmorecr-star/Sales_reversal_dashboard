@@ -5,13 +5,24 @@ import path from "path";
 //  - On your own machine: small files in .oauth/
 //  - On Vercel (no writable disk): an Upstash Redis database, found through the usual environment variables
 const DIR = path.join(process.cwd(), ".oauth");
-const url = () => process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
-const token = () => process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+// Vercel can add the connection variables under a custom prefix (for example STORAGE_KV_REST_API_URL),
+// so look for any variable that ends with one of the usual names. The read-only token is never used.
+function findEnv(names: string[], ok: (v: string) => boolean): string | undefined {
+  const env = process.env;
+  for (const n of names) if (env[n] && ok(env[n]!)) return env[n];
+  const key = Object.keys(env).find((k) => names.some((n) => k.endsWith(n)) && !/READ_ONLY/i.test(k) && env[k] && ok(env[k]!));
+  return key ? env[key] : undefined;
+}
+const url = () => findEnv(["UPSTASH_REDIS_REST_URL", "KV_REST_API_URL", "REST_API_URL"], (v) => /^https?:\/\//.test(v));
+const token = () => findEnv(["UPSTASH_REDIS_REST_TOKEN", "KV_REST_API_TOKEN", "REST_API_TOKEN"], () => true);
 export const usesRedis = () => !!(url() && token());
 
 function assertStorage() {
   if (!usesRedis() && process.env.VERCEL) {
-    throw new Error("Storage is not set up. In Vercel open Storage, add an Upstash Redis database, connect it to this project, then redeploy.");
+    throw new Error(
+      "Storage is not set up. In Vercel open Storage, add an Upstash Redis database, connect it to this project for Production, then redeploy. " +
+      "The app looks for variables ending in UPSTASH_REDIS_REST_URL / KV_REST_API_URL (and the matching TOKEN) whose value starts with https://."
+    );
   }
 }
 
