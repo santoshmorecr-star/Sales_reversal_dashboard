@@ -110,3 +110,4 @@ Good to know
 - To sign a panel out, delete its entry (`crd:CR_IND` or `crd:CR_GLB`) in the Upstash data browser, or use the Sign in button again.
 # Sales_reversal_dashboard
 # Sales_reversal_dashboard
+# Sales_reversal_dashboard
